@@ -1,0 +1,45 @@
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+
+%Node = type { i32, %Node* }
+$graph
+
+define internal i32 @walk(%Node* %node, i32 %acc) {
+entry:
+  %live = icmp ne %Node* %node, null
+  br i1 %live, label %advance, label %base
+base:
+  ret i32 %acc
+advance:
+  %link = getelementptr inbounds %Node, %Node* %node, i32 0, i32 1
+  %child = load %Node*, %Node** %link, align 8
+  %field = getelementptr inbounds %Node, %Node* %node, i32 0, i32 0
+  %payload = load i32, i32* %field, align 4
+  %scaled = mul i32 %acc, 33
+  %next = add i32 %scaled, %payload
+  %result = call i32 @walk(%Node* %child, i32 %next)
+  ret i32 %result
+}
+
+define i32 @points(i32 %requested) {
+entry:
+  %n = freeze i32 %requested
+  %fits = icmp ult i32 %n, $count
+  %bound = select i1 %fits, i32 %n, i32 $count
+  br label %loop
+loop:
+  %i = phi i32 [ 0, %entry ], [ %inc, %body ]
+  %fold = phi i32 [ 1, %entry ], [ %combined, %body ]
+  %more = icmp ult i32 %i, %bound
+  br i1 %more, label %body, label %exit
+body:
+  %slot = getelementptr inbounds [$count x %Node*], [$count x %Node*]* @roots, i32 0, i32 %i
+  %root = load %Node*, %Node** %slot, align 8
+  %value = call i32 @walk(%Node* %root, i32 2)
+  %scaled = mul i32 %fold, 31
+  %combined = add i32 %scaled, %value
+  %inc = add i32 %i, 1
+  br label %loop
+exit:
+  ret i32 %fold
+}
